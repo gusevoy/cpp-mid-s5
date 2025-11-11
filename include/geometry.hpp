@@ -27,6 +27,7 @@ struct Point2D {
     // Comparison
     bool operator<(const Point2D &other) const { return x < other.x && y < other.y; }
     bool operator==(const Point2D &other) const { return x == other.x && y == other.y; }
+    bool is_near(const Point2D &other) const { return is_zero(x - other.x) && is_zero(y - other.y); }
 
     // Binary math operators
     Point2D operator+(const Point2D &other) const { return {x + other.x, y + other.y}; }
@@ -93,6 +94,7 @@ struct Line {
     constexpr Line(Point2D start, Point2D end) noexcept : start(start), end(end) {}
 
     [[nodiscard]] constexpr double Length() const noexcept { return start.DistanceTo(end); }
+    [[nodiscard]] constexpr Point2D AsVector() const noexcept { return (end - start); }
     [[nodiscard]] constexpr Point2D Direction() const noexcept { return (end - start).Normalize(); }
     [[nodiscard]] constexpr BoundingBox BoundBox() const noexcept {
         return {std::min(start.x, end.x), std::min(start.y, end.y), std::max(start.x, end.x), std::max(start.y, end.y)};
