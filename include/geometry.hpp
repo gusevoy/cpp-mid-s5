@@ -10,10 +10,14 @@
 
 namespace geometry {
 
+const double epsilon = 1e-10;
+
+inline bool is_zero(double d) { return std::abs(d) < epsilon; }
+
 /*
-* Добавьте к методам класса Point2D и Lines2DDyn все необходимые аттрибуты и спецификаторы
-* Важно: Возвращаемый тип и принимаемые аргументы менять не нужно
-*/
+ * Добавьте к методам класса Point2D и Lines2DDyn все необходимые аттрибуты и спецификаторы
+ * Важно: Возвращаемый тип и принимаемые аргументы менять не нужно
+ */
 struct Point2D {
     double x, y;
 
@@ -21,25 +25,19 @@ struct Point2D {
     constexpr Point2D(double x, double y) : x(x), y(y) {}
 
     // Comparison
-    bool operator<(const Point2D &other) { return x < other.x && y < other.y; }
-    bool operator==(const Point2D &other) {
-        return x == other.x && y == other.y;
-    }
+    bool operator<(const Point2D &other) const { return x < other.x && y < other.y; }
+    bool operator==(const Point2D &other) const { return x == other.x && y == other.y; }
 
     // Binary math operators
-    Point2D operator+(const Point2D &other) const{
-        return {x + other.x, y + other.y};
-    }
-    Point2D operator-(const Point2D &other) const{
-        return {x - other.x, y - other.y};
-    }
-    Point2D operator*(double value) { return {x * value, y * value}; }
-    Point2D operator/(double value) { return {x / value, y / value}; }
+    Point2D operator+(const Point2D &other) const { return {x + other.x, y + other.y}; }
+    Point2D operator-(const Point2D &other) const { return {x - other.x, y - other.y}; }
+    Point2D operator*(double value) const { return {x * value, y * value}; }
+    Point2D operator/(double value) const { return {x / value, y / value}; }
 
     // Binary geometry operations
-    double Dot(const Point2D &other) { return x * other.x + y * other.y; }
-    double Cross(const Point2D &other) { return x * other.y - y * other.x; }
-    double Length() { return std::sqrt(x * x + y * y); }
+    double Dot(const Point2D &other) const { return x * other.x + y * other.y; }
+    double Cross(const Point2D &other) const { return x * other.y - y * other.x; }
+    double Length() const { return std::sqrt(x * x + y * y); }
     double DistanceTo(const Point2D &other) const { return (*this - other).Length(); }
 
     Point2D Normalize() {
@@ -86,20 +84,21 @@ struct BoundingBox {
 
     [[nodiscard]] constexpr double Width() const noexcept { return max_x - min_x; }
     [[nodiscard]] constexpr double Height() const noexcept { return max_y - min_y; }
-    [[nodiscard]] constexpr Point2D Center() const noexcept { return {(min_x + max_x) / 2, (min_y + max_y) / 2}; }};
+    [[nodiscard]] constexpr Point2D Center() const noexcept { return {(min_x + max_x) / 2, (min_y + max_y) / 2}; }
+};
 
 struct Line {
     Point2D start, end;
 
     constexpr Line(Point2D start, Point2D end) noexcept : start(start), end(end) {}
 
-    [[nodiscard]] constexpr double Length() noexcept { return start.DistanceTo(end); }
-    [[nodiscard]] constexpr Point2D Direction() noexcept { return (end - start).Normalize(); }
+    [[nodiscard]] constexpr double Length() const noexcept { return start.DistanceTo(end); }
+    [[nodiscard]] constexpr Point2D Direction() const noexcept { return (end - start).Normalize(); }
     [[nodiscard]] constexpr BoundingBox BoundBox() const noexcept {
         return {std::min(start.x, end.x), std::min(start.y, end.y), std::max(start.x, end.x), std::max(start.y, end.y)};
     }
     [[nodiscard]] constexpr double Height() const noexcept { return std::max(start.y, end.y); }
-    [[nodiscard]] constexpr Point2D Center() noexcept { return (start + end) / 2.0; }
+    [[nodiscard]] constexpr Point2D Center() const noexcept { return (start + end) / 2.0; }
 
     [[nodiscard]] constexpr std::array<Point2D, 2> Vertices() const noexcept {
         return {Point2D{start.x, start.y}, {end.x, end.y}};
@@ -284,14 +283,30 @@ struct std::formatter<geometry::Point2D> {
         return format_to(ctx.out(), "({:.2f}, {:.2f})", p.x, p.y);
     }
 };
+
 template <>
 struct std::formatter<std::vector<geometry::Point2D>> {
-    bool use_new_line = false;
+    bool one_line_flag = true;
 
     constexpr auto parse(std::format_parse_context &ctx) {
         auto it = ctx.begin();
 
         /* ваш код здесь */
+        auto end = ctx.begin();
+        while (end != ctx.end() && *end != '}') {
+            ++end;
+        }
+        std::string_view specifier(it, end);
+
+        if (specifier.empty()) {
+            return it;
+        }
+
+        if (specifier == "new_line"sv) {
+            one_line_flag = false;
+        } else {
+            throw std::format_error("Invalid format specifier.");
+        }
 
         return it;
     }
@@ -300,6 +315,16 @@ struct std::formatter<std::vector<geometry::Point2D>> {
     auto format(const std::vector<geometry::Point2D> &v, FormatContext &ctx) {
 
         /* ваш код здесь */
+        bool first = true;
+        const auto separator = one_line_flag ? " "sv : "\n\t"sv;
+        for (const auto &p : v) {
+            if (first) {
+                std::format_to(ctx.out(), "{}", p);
+                first = false;
+            } else {
+                std::format_to(ctx.out(), "{}{}", separator, p);
+            }
+        }
         return ctx.out();
     }
 };
