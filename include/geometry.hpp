@@ -5,6 +5,8 @@
 #include <format>
 #include <numbers>
 #include <ranges>
+#include <string_view>
+#include <type_traits>
 #include <variant>
 #include <vector>
 
@@ -13,6 +15,7 @@ namespace geometry {
 const double epsilon = 1e-10;
 
 inline bool is_zero(double d) { return std::abs(d) < epsilon; }
+inline bool is_equal(double d1, double d2) { return is_zero(d1 - d2); }
 
 /*
  * Добавьте к методам класса Point2D и Lines2DDyn все необходимые аттрибуты и спецификаторы
@@ -26,7 +29,7 @@ struct Point2D {
 
     // Comparison
     bool operator<(const Point2D &other) const { return x < other.x && y < other.y; }
-    bool operator==(const Point2D &other) const { return x == other.x && y == other.y; }
+    bool operator==(const Point2D &other) const { return is_near(other); }
     bool is_near(const Point2D &other) const { return is_zero(x - other.x) && is_zero(y - other.y); }
 
     // Binary math operators
@@ -86,6 +89,11 @@ struct BoundingBox {
     [[nodiscard]] constexpr double Width() const noexcept { return max_x - min_x; }
     [[nodiscard]] constexpr double Height() const noexcept { return max_y - min_y; }
     [[nodiscard]] constexpr Point2D Center() const noexcept { return {(min_x + max_x) / 2, (min_y + max_y) / 2}; }
+
+    bool operator==(const BoundingBox &other) const noexcept {
+        return is_equal(min_x, other.min_x) && is_equal(min_y, other.min_y) && is_equal(max_x, other.max_x) &&
+               is_equal(max_y, other.max_y);
+    }
 };
 
 struct Line {
@@ -106,6 +114,10 @@ struct Line {
         return {Point2D{start.x, start.y}, {end.x, end.y}};
     }
     [[nodiscard]] constexpr Lines2D<2> Lines() const noexcept { return {{start.x, end.x}, {start.y, end.y}}; }
+
+    bool operator==(const Line &other) const noexcept {
+        return std::tie(start, end) == std::tie(other.start, other.end);
+    };
 };
 
 struct Triangle {
@@ -123,6 +135,10 @@ struct Triangle {
     [[nodiscard]] constexpr Point2D Center() const noexcept { return (a + b + c) / 3.0; }
 
     [[nodiscard]] constexpr Lines2D<4> Lines() const noexcept { return {{a.x, b.x, c.x, a.x}, {a.y, b.y, c.y, a.y}}; }
+
+    bool operator==(const Triangle &other) const noexcept {
+        return std::tie(a, b, c) == std::tie(other.a, other.b, other.c);
+    };
 };
 
 struct Rectangle {
@@ -151,6 +167,10 @@ struct Rectangle {
         return {{bottom_left.x, bottom_left.x, bottom_left.x + width, bottom_left.x + width, bottom_left.x},
                 {bottom_left.y, bottom_left.y + height, bottom_left.y + height, bottom_left.y, bottom_left.y}};
     }
+
+    bool operator==(const Rectangle &other) const noexcept {
+        return std::tie(bottom_left, width, height) == std::tie(other.bottom_left, other.width, other.height);
+    };
 };
 
 struct RegularPolygon {
@@ -178,7 +198,7 @@ struct RegularPolygon {
     [[nodiscard]] constexpr double Height() const noexcept { return center_p.y + radius; }
     [[nodiscard]] constexpr Point2D Center() const noexcept { return center_p; }
 
-    [[nodiscard]] constexpr Lines2DDyn Lines() {
+    [[nodiscard]] constexpr Lines2DDyn Lines() const {
         auto verts = Vertices();
         Lines2DDyn lines;
         lines.Reserve(verts.size() + 1);
@@ -188,6 +208,10 @@ struct RegularPolygon {
         lines.PushBack(lines.Front());
         return lines;
     }
+
+    bool operator==(const RegularPolygon &other) const noexcept {
+        return std::tie(center_p, radius, sides) == std::tie(other.center_p, other.radius, other.sides);
+    };
 };
 
 struct Circle {
@@ -222,6 +246,10 @@ struct Circle {
         lines.PushBack(lines.Front());
         return lines;
     }
+
+    bool operator==(const Circle &other) const noexcept {
+        return std::tie(center_p, radius) == std::tie(other.center_p, other.radius);
+    };
 };
 
 class Polygon {
@@ -249,6 +277,10 @@ public:
         lines.PushBack(lines.Front());
         return lines;
     }
+
+    bool operator==(const Polygon &other) const noexcept {
+        return std::tie(points_, bounding_box_) == std::tie(other.points_, other.bounding_box_);
+    };
 
 private:
     void CalculateBoundBox() {
@@ -281,7 +313,7 @@ struct std::formatter<geometry::Point2D> {
     constexpr auto parse(std::format_parse_context &ctx) { return ctx.begin(); }
 
     template <typename FormatContext>
-    auto format(const geometry::Point2D &p, FormatContext &ctx) {
+    auto format(const geometry::Point2D &p, FormatContext &ctx) const {
         return format_to(ctx.out(), "({:.2f}, {:.2f})", p.x, p.y);
     }
 };
@@ -294,27 +326,20 @@ struct std::formatter<std::vector<geometry::Point2D>> {
         auto it = ctx.begin();
 
         /* ваш код здесь */
-        auto end = ctx.begin();
-        while (end != ctx.end() && *end != '}') {
-            ++end;
-        }
-        std::string_view specifier(it, end);
-
-        if (specifier.empty()) {
-            return it;
+        while (it != ctx.end() && *it != '}') {
+            ++it;
         }
 
-        if (specifier == "new_line"sv) {
+        std::string_view specifier{ctx.begin(), it};
+        if (specifier == std::string_view("new_line")) {
             one_line_flag = false;
-        } else {
-            throw std::format_error("Invalid format specifier.");
         }
 
         return it;
     }
 
     template <typename FormatContext>
-    auto format(const std::vector<geometry::Point2D> &v, FormatContext &ctx) {
+    auto format(const std::vector<geometry::Point2D> &v, FormatContext &ctx) const {
 
         /* ваш код здесь */
         bool first = true;
@@ -336,7 +361,7 @@ struct std::formatter<geometry::Line> {
     constexpr auto parse(std::format_parse_context &ctx) { return ctx.begin(); }
 
     template <typename FormatContext>
-    auto format(const geometry::Line &l, FormatContext &ctx) {
+    auto format(const geometry::Line &l, FormatContext &ctx) const {
         return std::format_to(ctx.out(), "Line({}, {})", l.start, l.end);
     }
 };
@@ -346,7 +371,7 @@ struct std::formatter<geometry::Circle> {
     constexpr auto parse(std::format_parse_context &ctx) { return ctx.begin(); }
 
     template <typename FormatContext>
-    auto format(const geometry::Circle &c, FormatContext &ctx) {
+    auto format(const geometry::Circle &c, FormatContext &ctx) const {
         return std::format_to(ctx.out(), "Circle(center={}, r={:.2f})", c.center_p, c.radius);
     }
 };
@@ -356,7 +381,7 @@ struct std::formatter<geometry::Rectangle> {
     constexpr auto parse(std::format_parse_context &ctx) { return ctx.begin(); }
 
     template <typename FormatContext>
-    auto format(const geometry::Rectangle &r, FormatContext &ctx) {
+    auto format(const geometry::Rectangle &r, FormatContext &ctx) const {
         return std::format_to(ctx.out(), "Rectangle(bottom_left={}, w={:.2f}, h={:.2f})", r.bottom_left, r.width,
                               r.height);
     }
@@ -367,26 +392,28 @@ struct std::formatter<geometry::RegularPolygon> {
     constexpr auto parse(std::format_parse_context &ctx) { return ctx.begin(); }
 
     template <typename FormatContext>
-    auto format(const geometry::RegularPolygon &p, FormatContext &ctx) {
+    auto format(const geometry::RegularPolygon &p, FormatContext &ctx) const {
         return std::format_to(ctx.out(), "RegularPolygon(center={}, r={:.2f}, sides={})", p.center_p, p.radius,
                               p.sides);
     }
 };
+
 template <>
 struct std::formatter<geometry::Triangle> {
     constexpr auto parse(std::format_parse_context &ctx) { return ctx.begin(); }
 
     template <typename FormatContext>
-    auto format(const geometry::Triangle &t, FormatContext &ctx) {
+    auto format(const geometry::Triangle &t, FormatContext &ctx) const {
         return std::format_to(ctx.out(), "Triangle({}, {}, {})", t.a, t.b, t.c);
     }
 };
+
 template <>
 struct std::formatter<geometry::Polygon> {
     constexpr auto parse(std::format_parse_context &ctx) { return ctx.begin(); }
 
     template <typename FormatContext>
-    auto format(const geometry::Polygon &poly, FormatContext &ctx) {
+    auto format(const geometry::Polygon &poly, FormatContext &ctx) const {
         auto out = ctx.out();
         out = std::format_to(out, "Polygon[{} points]: [", poly.Vertices().size());
 
@@ -395,5 +422,16 @@ struct std::formatter<geometry::Polygon> {
         }
 
         return std::format_to(out, "]");
+    }
+};
+
+template <>
+struct std::formatter<geometry::Shape> {
+    constexpr auto parse(std::format_parse_context &ctx) { return ctx.begin(); }
+
+    template <typename FormatContext>
+    auto format(const geometry::Shape &shape, FormatContext &ctx) const {
+        return std::visit(
+            [&ctx](const auto &shape_to_print) { return std::format_to(ctx.out(), "{}", shape_to_print); }, shape);
     }
 };
