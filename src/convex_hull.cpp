@@ -1,5 +1,6 @@
 #include "convex_hull.hpp"
 #include <algorithm>
+#include <ranges>
 #include <stdexcept>
 
 namespace geometry::convex_hull {
@@ -15,7 +16,9 @@ std::vector<Point2D> GrahamScan(std::span<Point2D> points) {
         throw std::logic_error("At least three points are required for convex hull.");
     }
 
-    auto smallest = *std::min_element(points.begin(), points.end());
+    // auto smallest = *std::min_element(points.begin(), points.end());
+    std::sort(points.begin(), points.end());
+    auto smallest = points[0];
 
     std::sort(points.begin() + 1, points.end(), [&smallest](const Point2D &p1, const Point2D &p2) {
         static const auto precision = 1e-10;
@@ -35,6 +38,7 @@ std::vector<Point2D> GrahamScan(std::span<Point2D> points) {
         hull.Push(new_p);
     }
 
-    return std::vector{hull.Extract()};}
+    return std::vector{hull.Extract()};
+}
 
 }  // namespace geometry::convex_hull
